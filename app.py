@@ -58,7 +58,7 @@ def extract_uplm(col):
 # =========================================================
 # LOAD & CLEAN DATA
 # =========================================================
-FILE_PATH = "streamlit/iplm2024-kabkot-clustered-copy.xlsx"
+FILE_PATH = "iplm2024-kabkot-clustered-copy.xlsx"
 
 @st.cache_data
 def load_and_clean_data(path):
@@ -298,3 +298,4 @@ try:
 
 except Exception as e:
     st.error(f"Gagal memuat data: {e}")
+
