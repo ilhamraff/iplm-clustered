@@ -3,6 +3,8 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import re
+import folium
+from streamlit_folium import st_folium
 
 # =========================================================
 # KONFIGURASI HALAMAN
@@ -17,8 +19,9 @@ st.title(
     "Indeks Pembangunan Literasi Masyarakat (IPLM) 2024"
 )
 
-tab1, tab2 = st.tabs([
+tab1, tab2, tab3 = st.tabs([
     "📊 Analisis Hasil Clustering",
+    "📍 Peta Persebaran Klaster",
     "🏙️ Simulasi Kota Baru"
 ])
 
@@ -186,6 +189,88 @@ try:
         st.dataframe(filtered_df, use_container_width=True)
 
     with tab2:
+        st.subheader("Peta Persebaran Klaster Pembangunan Literasi Masyarakat")
+
+        # ======================
+        # LOAD & PREPROCESS DATA
+        # ======================
+        df2 = pd.read_csv(
+            "iplm2024-kabkot-clustered.csv",
+            sep=";",
+            engine="python",
+            on_bad_lines="skip"
+        )
+
+        # Bersihkan nama kolom
+        df2.columns = df2.columns.str.strip()
+
+        # Bersihkan data
+        df2 = df2.dropna(subset=['Latitude', 'Longtitude', 'Cluster'])
+        df2['Cluster'] = df2['Cluster'].astype(int) + 1   # cluster mulai dari 1
+
+        # ======================
+        # WARNA CLUSTER
+        # ======================
+        colors = [
+            "red", "blue", "green", "purple", "orange",
+            "darkred", "cadetblue", "darkgreen", "pink", "gray"
+        ]
+
+        # ======================
+        # FILTER CLUSTER
+        # ======================
+        st.markdown("### Filter Klaster")
+
+        available_clusters = sorted(df2['Cluster'].unique())
+
+        selected_clusters = st.multiselect(
+            "Pilih klaster yang ingin ditampilkan:",
+            options=available_clusters,
+            default=available_clusters
+        )
+
+        filtered_df = df2[df2['Cluster'].isin(selected_clusters)]
+
+        # ======================
+        # MAP
+        # ======================
+        if filtered_df.empty:
+            st.warning("Tidak ada klaster yang dipilih.")
+        else:
+            m = folium.Map(location=[-2.5, 118], zoom_start=5)
+
+            for _, row in filtered_df.iterrows():
+                folium.CircleMarker(
+                    location=[row['Latitude'], row['Longtitude']],
+                    radius=5,
+                    color=colors[(row['Cluster']-1) % len(colors)],  # FIX warna
+                    fill=True,
+                    fill_opacity=0.7,
+                    popup=f"""
+                    Wilayah: {row['KABUPATEN/KOTA']}<br>
+                    Provinsi: {row['PROVINSI']}<br>
+                    Cluster: {row['Cluster']}
+                    """
+                ).add_to(m)
+
+            st_folium(m, width=800, height=550)
+
+        # ======================
+        # LEGENDA
+        # ======================
+        st.markdown("### Legenda Klaster")
+
+        legend_clusters = selected_clusters if selected_clusters else available_clusters
+        cols = st.columns(len(legend_clusters))
+
+        for col, c in zip(cols, legend_clusters):
+            color = colors[(c-1) % len(colors)]
+            col.markdown(
+                f"<span style='color:{color}; font-weight:bold;'>■</span> Cluster {c}",
+                unsafe_allow_html=True
+            )
+
+    with tab3:
     # =====================================================
     # ASSIGNMENT KOTA BARU (CENTROID)
     # =====================================================
@@ -298,4 +383,3 @@ try:
 
 except Exception as e:
     st.error(f"Gagal memuat data: {e}")
-
