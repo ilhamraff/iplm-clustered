@@ -1,6 +1,30 @@
 import streamlit as st
 import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import re
 
+# =========================================================
+# KONFIGURASI HALAMAN
+# =========================================================
+st.set_page_config(
+    page_title="Hasil Clustering IPLM 2024",
+    layout="centered"
+)
+
+st.title(
+    "Hasil Clustering Daerah Berdasarkan "
+    "Indeks Pembangunan Literasi Masyarakat (IPLM) 2024"
+)
+
+tab1, tab2 = st.tabs([
+    "📊 Analisis Hasil Clustering",
+    "🏙️ Simulasi Kota Baru"
+])
+
+# =========================================================
+# DESKRIPSI CLUSTER (BERDASARKAN JURNAL)
+# =========================================================
 cluster_descriptions = {
     1: "Cluster 1 merupakan kelompok daerah dengan nilai tinggi hampir pada semua indikator (IPLM ≥ 0.6) dengan anggota terbanyak (159 daerah). Indikator seperti IPLM3 (Ketercukupan Tenaga), IPLM5 (Perpustakaan Sesuai SNP), IPLM6 (Keterlibatan Masyarakat), dan IPLM7 (Jumlah Anggota) berada pada kisaran mendekati maksimum (≥ 0.934). Cluster ini dapat dianggap sebagai kelompok daerah dengan pembangunan literasi yang komprehensif dan stabil.",
     2: "Cluster 2 (52 anggota) menunjukkan nilai yang cukup tinggi pada IPLM3 (Tenaga Perpustakaan), IPLM5 (Perpustakaan Sesuai SNP), dan IPLM7 (Jumlah Anggota). Namun, klaster ini memiliki skor rendah pada IPLM4 (Tingkat Kunjungan) dan IPLM6 (Keterlibatan Masyarakat). Hal ini mengindikasikan bahwa infrastruktur dan layanan dasar (termasuk tenaga dan keanggotaan) sudah cukup baik, tetapi aktivitas partisipatif (kunjungan dan sosialisasi/keterlibatan) masyarakat masih perlu ditingkatkan.",
@@ -14,87 +38,263 @@ cluster_descriptions = {
     10: "Cluster 10 dengan 4 anggota terdiri dari Kota Sabang, Kabupaten Mahakam Ulu, Kabupaten Halmahera Barat, dan Kabupaten Supiori. Daerah pada cluster ini menunjukkan nilai sangat tinggi pada IPLM3 (Tenaga Perpustakaan), IPLM4 (Tingkat Kunjungan) dan IPLM5 (Perpustakaan sesuai SNP). Sementara itu, nilai IPLM6 (Keterlibatan Masyarakat) dan IPLM7 (Jumlah Anggota) sangat rendah. Cluster ini mengindikasikan daerah yang sukses dalam menarik kunjungan dan memiliki tenaga perpustakaan yang cukup, namun perlu perbaikan signifikan dalam hal keterlibatan/sosialisasi masyarakat dan registrasi keanggotaan."
 }
 
-st.set_page_config(page_title="Hasil Clustering IPLM 2024", layout="centered")
+# =========================================================
+# MAPPING NAMA INDIKATOR
+# =========================================================
+indikator_nama = {
+    "UPLM 1": "Pemerataan Layanan Perpustakaan",
+    "UPLM 2": "Ketercukupan Koleksi",
+    "UPLM 3": "Ketercukupan Tenaga Perpustakaan",
+    "UPLM 4": "Tingkat Kunjungan",
+    "UPLM 5": "Perpustakaan Sesuai SNP",
+    "UPLM 6": "Keterlibatan Masyarakat",
+    "UPLM 7": "Jumlah Anggota",
+}
 
-st.title("Hasil Clustering Daerah Berdasarkan Indeks Pembangunan Literasi Masyarakat 2024")
+def extract_uplm(col):
+    match = re.search(r"(UPLM\s*\d+)", col)
+    return match.group(1) if match else col
 
-# Load file langsung dari folder
-file_path = "iplm2024-kabkot-clustered-copy.xlsx"
+# =========================================================
+# LOAD & CLEAN DATA
+# =========================================================
+FILE_PATH = "streamlit/iplm2024-kabkot-clustered-copy.xlsx"
 
 @st.cache_data
-def load_data(path):
-    return pd.read_excel(path)
-
-try:
-    df = load_data(file_path)
-    # Bersihkan nama kolom
+def load_and_clean_data(path):
+    df = pd.read_excel(path)
     df.columns = (
         df.columns
         .str.replace(r"_x000D_", "", regex=True)
         .str.replace("\n", " ")
         .str.strip()
     )
-
-# Bersihkan semua isi sel bertipe string
-    df = df.applymap(lambda x: x.replace("_x000D_", "").strip() if isinstance(x, str) else x)
-    
-    st.success("Data berhasil dimuat!")
-
-    # Preview
-    st.subheader("Preview Data")
-    st.dataframe(df.head(10))
-
-    # Pastikan nama kolom cluster sesuai
-    cluster_col = "Cluster"  # ganti kalau beda
-
-    clusters = ["Semua"] + sorted(df[cluster_col].unique().tolist())
-    selected_cluster = st.selectbox("Pilih Cluster", clusters)
-
-    if selected_cluster == "Semua":
-        filtered_df = df.copy()
-    else:
-        filtered_df = df[df[cluster_col] == selected_cluster]
-
-    # === DESKRIPSI CLUSTER ===
-    if selected_cluster == "Semua":
-        st.info("Menampilkan seluruh data dari semua cluster. Silakan pilih cluster tertentu untuk melihat karakteristik wilayahnya.")
-    else:
-        cluster_num = int(selected_cluster)
-        if cluster_num in cluster_descriptions:
-            st.markdown("### 📌 Karakteristik Cluster")
-            st.write(cluster_descriptions[cluster_num])
-
-    search_text = st.text_input("Cari Kabupaten/Kota")
-
-    if search_text:
-        filtered_df = filtered_df[
-            filtered_df["KABUPATEN/KOTA"].str.contains(search_text, case=False, na=False)
-        ]
-
-    provinsi_list = ["Semua"] + sorted(df["PROVINSI"].unique().tolist())
-    selected_provinsi = st.selectbox("Pilih Provinsi", provinsi_list)
-
-    if selected_provinsi != "Semua":
-        filtered_df = filtered_df[filtered_df["PROVINSI"] == selected_provinsi]
-
-
-    if selected_cluster == "Semua":
-        st.subheader("Semua Anggota Cluster")
-    else:
-        st.subheader(f"Anggota Cluster {selected_cluster}")
-
-    st.write(f"Jumlah anggota: {len(filtered_df)}")
-
-    st.dataframe(filtered_df, use_container_width=True)
-
-    # Download CSV
-    csv = filtered_df.to_csv(index=False).encode("utf-8")
-    st.download_button(
-        label="Download data cluster ini",
-        data=csv,
-        file_name=f"cluster_{selected_cluster}.csv",
-        mime="text/csv",
+    df = df.map(
+        lambda x: x.replace("_x000D_", "").strip()
+        if isinstance(x, str) else x
     )
+    return df
+
+try:
+    with tab1:
+        df = load_and_clean_data(FILE_PATH)
+        st.success("Data berhasil dimuat!")
+
+        # =====================================================
+        # PREVIEW
+        # =====================================================
+        with st.expander("🔍 Preview Data"):
+            st.dataframe(df.head(10), use_container_width=True)
+
+        # =====================================================
+        # FILTER CLUSTER
+        # =====================================================
+        CLUSTER_COL = "Cluster"
+        clusters = ["Semua"] + sorted(df[CLUSTER_COL].unique().tolist())
+        selected_cluster = st.selectbox("Pilih Cluster", clusters)
+
+        if selected_cluster == "Semua":
+            filtered_df = df.copy()
+            st.info("Menampilkan seluruh data dari semua cluster.")
+        else:
+            filtered_df = df[df[CLUSTER_COL] == selected_cluster]
+            st.markdown("### 📌 Karakteristik Cluster")
+            st.write(cluster_descriptions.get(int(selected_cluster), "-"))
+
+        # =====================================================
+        # FILTER PROVINSI
+        # =====================================================
+        provinsi_list = ["Semua"] + sorted(df["PROVINSI"].unique().tolist())
+        selected_provinsi = st.selectbox("Pilih Provinsi", provinsi_list)
+
+        if selected_provinsi != "Semua":
+            filtered_df = filtered_df[
+                filtered_df["PROVINSI"] == selected_provinsi
+            ]
+
+        # =====================================================
+        # SEARCH KAB/KOTA
+        # =====================================================
+        search_text = st.text_input("Cari Kabupaten/Kota")
+        if search_text:
+            filtered_df = filtered_df[
+                filtered_df["KABUPATEN/KOTA"]
+                .str.contains(search_text, case=False, na=False)
+            ]
+
+        # =====================================================
+        # KOLOM INDIKATOR
+        # =====================================================
+        indikator_cols = [c for c in df.columns if "(UPLM" in c]
+
+        # =====================================================
+        # STATISTIK & VISUALISASI
+        # =====================================================
+        if selected_cluster != "Semua" and indikator_cols:
+
+            # Statistik
+            st.markdown("### 📈 Ringkasan Statistik")
+            st.dataframe(filtered_df[indikator_cols].describe().T, use_container_width=True)
+
+            # Mean
+            mean_indikator = filtered_df[indikator_cols].mean().to_frame("Rata-rata")
+            st.markdown("### 📊 Rata-rata Indikator IPLM")
+            st.dataframe(mean_indikator, use_container_width=True)
+
+            # Radar Chart
+            st.markdown("### 🕸️ Profil Indikator IPLM")
+            labels = [extract_uplm(c) for c in mean_indikator.index]
+            values = mean_indikator["Rata-rata"].values
+            values = np.append(values, values[0])
+
+            angles = np.linspace(0, 2*np.pi, len(labels), endpoint=False)
+            angles = np.append(angles, angles[0])
+
+            fig, ax = plt.subplots(figsize=(6,6), subplot_kw=dict(polar=True))
+            ax.plot(angles, values)
+            ax.fill(angles, values, alpha=0.25)
+            ax.set_thetagrids(angles[:-1]*180/np.pi, labels)
+            ax.set_ylim(0,1)
+            st.pyplot(fig)
+
+            # Highlight
+            max_col = mean_indikator["Rata-rata"].idxmax()
+            min_col = mean_indikator["Rata-rata"].idxmin()
+
+            uplm_max = extract_uplm(max_col)
+            uplm_min = extract_uplm(min_col)
+
+            st.markdown("### 🚦 Indikator Dominan")
+            c1, c2 = st.columns(2)
+            with c1:
+                st.success(f"🔼 {indikator_nama[uplm_max]} ({uplm_max})")
+            with c2:
+                st.error(f"🔽 {indikator_nama[uplm_min]} ({uplm_min})")
+
+            # Interpretasi otomatis
+            st.markdown("### 🧠 Interpretasi Otomatis")
+            st.write(
+                f"Cluster ini memiliki kekuatan utama pada **{indikator_nama[uplm_max]}**, "
+                f"namun kelemahan utama pada **{indikator_nama[uplm_min]}**."
+            )
+
+        # =====================================================
+        # TABEL DATA
+        # =====================================================
+        st.markdown("### 📋 Data Wilayah")
+        st.write(f"Jumlah anggota: **{len(filtered_df)}**")
+        st.dataframe(filtered_df, use_container_width=True)
+
+    with tab2:
+    # =====================================================
+    # ASSIGNMENT KOTA BARU (CENTROID)
+    # =====================================================
+        st.markdown("## 🏙️ Simulasi Kota Baru (Assignment ke Cluster)")
+        st.write(
+            "Fitur ini mensimulasikan penempatan suatu kota/kabupaten baru "
+            "ke dalam cluster terdekat berdasarkan jarak Euclidean terhadap "
+            "centroid masing-masing cluster."
+        )
+
+        centroids = df.groupby(CLUSTER_COL)[indikator_cols].mean()
+
+        with st.form("form_kota_baru"):
+            st.markdown("### 🧮 Input Nilai Indikator IPLM")
+            kota = st.text_input("Nama Kota / Kabupaten")
+
+            c1, c2 = st.columns(2)
+            input_vals = {}
+            for i, col in enumerate(indikator_cols):
+                with c1 if i % 2 == 0 else c2:
+                    input_vals[col] = st.number_input(
+                        extract_uplm(col),
+                        min_value=0.0,
+                        max_value=1.0,
+                        value=0.5,
+                        step=0.01
+                    )
+
+            submit = st.form_submit_button("🔍 Tentukan Cluster")
+
+        if submit:
+            # ===============================
+            # HITUNG JARAK
+            # ===============================
+            input_vec = np.array(list(input_vals.values()))
+            distances = {
+                cl: np.linalg.norm(input_vec - centroids.loc[cl].values)
+                for cl in centroids.index
+            }
+
+            dist_df = (
+                pd.DataFrame.from_dict(distances, orient="index", columns=["Jarak"])
+                .sort_values("Jarak")
+            )
+
+            assigned = dist_df.index[0]
+
+            # ===============================
+            # HASIL UTAMA
+            # ===============================
+            st.success(
+                f"🏆 Kota **{kota}** paling dekat dengan **Cluster {assigned}**"
+            )
+
+            st.markdown("### 📊 Peringkat Kedekatan ke Cluster")
+            st.dataframe(dist_df, use_container_width=True)
+
+            # ===============================
+            # BAR CHART JARAK
+            # ===============================
+            st.markdown("### 📉 Visualisasi Jarak ke Setiap Cluster")
+            fig, ax = plt.subplots(figsize=(7, 4))
+            ax.bar(dist_df.index.astype(str), dist_df["Jarak"])
+            ax.set_xlabel("Cluster")
+            ax.set_ylabel("Jarak Euclidean")
+            ax.set_title("Jarak Kota Baru ke Centroid Cluster")
+            st.pyplot(fig)
+
+            # ===============================
+            # RADAR CHART: INPUT vs CENTROID
+            # ===============================
+            st.markdown("### 🕸️ Perbandingan Profil Indikator")
+            labels = [extract_uplm(c) for c in indikator_cols]
+
+            kota_values = np.append(input_vec, input_vec[0])
+            centroid_values = np.append(
+                centroids.loc[assigned].values,
+                centroids.loc[assigned].values[0]
+            )
+
+            angles = np.linspace(0, 2*np.pi, len(labels), endpoint=False)
+            angles = np.append(angles, angles[0])
+
+            fig, ax = plt.subplots(figsize=(6, 6), subplot_kw=dict(polar=True))
+            ax.plot(angles, kota_values, label="Kota Baru", linewidth=2)
+            ax.fill(angles, kota_values, alpha=0.25)
+            ax.plot(angles, centroid_values, label=f"Centroid Cluster {assigned}", linewidth=2)
+            ax.set_thetagrids(angles[:-1] * 180/np.pi, labels)
+            ax.set_ylim(0, 1)
+            ax.legend(loc="upper right", bbox_to_anchor=(1.3, 1.1))
+            st.pyplot(fig)
+
+            # ===============================
+            # INTERPRETASI OTOMATIS
+            # ===============================
+            st.markdown("### 🧠 Interpretasi")
+            st.write(
+                f"Kota **{kota}** memiliki pola indikator yang paling mendekati "
+                f"**Cluster {assigned}**, ditunjukkan oleh jarak Euclidean terkecil. "
+                "Visualisasi radar menunjukkan kesesuaian pola antar indikator, "
+                "yang memperkuat hasil assignment berbasis centroid."
+            )
+
+            # ===============================
+            # DESKRIPSI CLUSTER
+            # ===============================
+            st.markdown("### 📌 Karakteristik Cluster Terkait")
+            st.write(cluster_descriptions.get(int(assigned), "-"))  
+
 
 except Exception as e:
     st.error(f"Gagal memuat data: {e}")
